@@ -1,0 +1,250 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orvex IPTV Player - Manage playlists</title>
+<style>
+  :root { --bg:#070b18; --card:#10182a; --line:#27334a; --text:#e9eef7; --muted:#9aa8bc; --red:#e53935; --gold:#ffb300; --ok:#2ecc71; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:system-ui,-apple-system,Segoe UI,Roboto,Arial,sans-serif; }
+  .wrap { max-width:640px; margin:0 auto; padding:24px 16px 60px; }
+  h1 { font-size:22px; letter-spacing:2px; margin:6px 0 2px; }
+  h2 { font-size:16px; margin:0 0 12px; }
+  .sub { color:var(--muted); font-size:13px; margin-bottom:20px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:18px; margin-bottom:16px; }
+  label { display:block; font-size:12px; color:var(--muted); margin:12px 0 4px; }
+  input, select { width:100%; padding:12px; border-radius:8px; border:1px solid var(--line); background:#080e1c; color:var(--text); font-size:15px; }
+  button { cursor:pointer; border:0; border-radius:8px; padding:12px 16px; font-size:14px; font-weight:700; background:var(--red); color:#fff; }
+  button.gray { background:#3a4458; }
+  button.small { padding:8px 12px; font-size:12px; }
+  button:disabled { opacity:.5; cursor:default; }
+  .row { display:flex; gap:10px; align-items:center; }
+  .row > * { flex:1; }
+  .msg { margin-top:12px; font-size:13px; padding:10px 12px; border-radius:8px; }
+  .msg.err { background:#3a1a1e; color:#ff9a9a; }
+  .msg.ok { background:#12301f; color:#7de3a4; }
+  .pill { display:inline-block; padding:4px 10px; border-radius:999px; font-size:12px; font-weight:700; }
+  .pill.active { background:#12301f; color:var(--ok); }
+  .pill.trial { background:#3a2e0e; color:var(--gold); }
+  .pill.expired { background:#3a1a1e; color:#ff9a9a; }
+  .pl { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:10px 0; border-top:1px solid var(--line); }
+  .pl:first-of-type { border-top:0; }
+  .pl small { color:var(--muted); display:block; }
+  .hidden { display:none; }
+  .pay a { display:block; text-align:center; text-decoration:none; padding:12px; border-radius:8px; background:var(--gold); color:#000; font-weight:800; margin-top:8px; }
+  .foot { color:var(--muted); font-size:12px; text-align:center; margin-top:24px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>ORVEX IPTV PLAYER</h1>
+  <div class="sub">Add and manage the playlists on your device.</div>
+
+  <!-- Step 1: log in with the values shown in the app -->
+  <div class="card" id="loginCard">
+    <h2>Enter your device details</h2>
+    <div class="sub" style="margin-bottom:0">Open the Orvex app on your TV or phone. It shows a <b>Mac Address</b> and a <b>Device Key</b>.</div>
+    <label for="mac">Mac Address</label>
+    <input id="mac" placeholder="9B:2F:87:80:12:72" autocomplete="off" autocapitalize="characters">
+    <label for="key">Device Key</label>
+    <input id="key" placeholder="559630" inputmode="numeric" maxlength="6" autocomplete="off">
+    <div style="margin-top:14px"><button id="loginBtn">CONTINUE</button></div>
+    <div id="loginMsg" class="msg err hidden"></div>
+  </div>
+
+  <!-- Step 2: manage playlists -->
+  <div id="dash" class="hidden">
+    <div class="card">
+      <div class="row" style="align-items:flex-start">
+        <div>
+          <h2 style="margin-bottom:6px">Device <span id="macShow"></span></h2>
+          <span id="statusPill" class="pill"></span>
+          <div id="statusText" class="sub" style="margin:8px 0 0"></div>
+        </div>
+        <div style="flex:0"><button class="gray small" id="logoutBtn">Change</button></div>
+      </div>
+      <div id="pay" class="pay hidden"></div>
+    </div>
+
+    <div class="card">
+      <h2>Your playlists</h2>
+      <div id="list"></div>
+      <div id="empty" class="sub hidden" style="margin:0">No playlists yet. Add one below.</div>
+    </div>
+
+    <div class="card">
+      <h2>Add a playlist</h2>
+      <label for="name">Name</label>
+      <input id="name" placeholder="My IPTV" maxlength="60">
+      <label for="type">Type</label>
+      <select id="type">
+        <option value="xtream">Xtream Codes (server + username + password)</option>
+        <option value="m3u">M3U link</option>
+      </select>
+      <div id="xtreamFields">
+        <label for="server">Server address</label>
+        <input id="server" placeholder="http://example.com:8080" autocapitalize="off">
+        <label for="user">Username</label>
+        <input id="user" autocomplete="off" autocapitalize="off">
+        <label for="pass">Password</label>
+        <input id="pass" type="password" autocomplete="off">
+      </div>
+      <div id="m3uFields" class="hidden">
+        <label for="url">M3U link</label>
+        <input id="url" placeholder="http://example.com/get.php?username=...&password=...&type=m3u_plus" autocapitalize="off">
+      </div>
+      <div style="margin-top:14px"><button id="addBtn">SAVE PLAYLIST</button></div>
+      <div id="addMsg" class="msg hidden"></div>
+      <div class="sub" style="margin-top:12px">After saving, open the app and press <b>RELOAD</b> (or restart it). The playlist loads by itself.</div>
+    </div>
+  </div>
+
+  <div class="foot" id="foot"></div>
+</div>
+
+<script>
+/* ============ EDIT THESE LINES ============ */
+const CONFIG = {
+  SUPABASE_URL: "https://plegezxfzaxbtvdmdajf.supabase.co",        // e.g. https://abcdxyz.supabase.co
+  SUPABASE_KEY: "sb_publishable_ySfvnLSYWS2YUi9ulHOUKQ__BNQnMfg",          // the "anon public" (or "publishable") key
+  YEARLY_PRICE: "$5.99 / year",
+  LIFETIME_PRICE: "$10.99 one time",
+  PAY_YEARLY_URL: "",     // your payment link for the yearly plan (leave empty to hide the button)
+  PAY_LIFETIME_URL: "",   // your payment link for the lifetime plan (leave empty to hide the button)
+  SUPPORT: "+968 9623 7710"
+};
+/* ========================================== */
+
+const $ = (id) => document.getElementById(id);
+let session = null;   // { mac, key }
+
+async function rpc(fn, args) {
+  const headers = { "Content-Type": "application/json", "apikey": CONFIG.SUPABASE_KEY };
+  if (CONFIG.SUPABASE_KEY.startsWith("eyJ")) headers["Authorization"] = "Bearer " + CONFIG.SUPABASE_KEY;
+  const res = await fetch(CONFIG.SUPABASE_URL.replace(/\/$/, "") + "/rest/v1/rpc/" + fn, {
+    method: "POST", headers, body: JSON.stringify(args)
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) {}
+  if (!res.ok) throw new Error((data && data.message) || ("Server error " + res.status));
+  return data;
+}
+
+function show(el, on) { el.classList.toggle("hidden", !on); }
+function note(el, text, ok) {
+  el.textContent = text; el.className = "msg " + (ok ? "ok" : "err"); show(el, !!text);
+}
+
+function render(data) {
+  $("macShow").textContent = session.mac;
+  const pill = $("statusPill");
+  pill.className = "pill " + data.status;
+  const days = data.daysLeft;
+  if (data.status === "active") {
+    pill.textContent = days > 3000 ? "LIFETIME" : "ACTIVE";
+    $("statusText").textContent = days > 3000 ? "Thank you! Your device is activated for life." : days + " day(s) left.";
+  } else if (data.status === "trial") {
+    pill.textContent = "FREE TRIAL";
+    $("statusText").textContent = days + " day(s) left in your free trial.";
+  } else {
+    pill.textContent = "EXPIRED";
+    $("statusText").textContent = "Your trial or subscription has ended. Choose a plan to continue.";
+  }
+
+  // payment buttons (hidden when the device is activated for life)
+  const pay = $("pay"); pay.textContent = "";
+  const lifetime = data.status === "active" && days > 3000;
+  const addLink = (label, base) => {
+    if (!base) return;
+    try {
+      const u = new URL(base);
+      u.searchParams.set("client_reference_id", session.mac.replace(/:/g, ""));
+      const a = document.createElement("a");
+      a.href = u.toString(); a.target = "_blank"; a.rel = "noopener";
+      a.textContent = label; pay.appendChild(a);
+    } catch (e) {}
+  };
+  if (!lifetime) {
+    addLink("Yearly plan  -  " + CONFIG.YEARLY_PRICE, CONFIG.PAY_YEARLY_URL);
+    addLink("Lifetime  -  " + CONFIG.LIFETIME_PRICE, CONFIG.PAY_LIFETIME_URL);
+  }
+  show(pay, pay.children.length > 0);
+
+  // playlists
+  const list = $("list"); list.textContent = "";
+  (data.playlists || []).forEach((p) => {
+    const row = document.createElement("div"); row.className = "pl";
+    const info = document.createElement("div");
+    const t = document.createElement("div"); t.textContent = p.name;
+    const s = document.createElement("small"); s.textContent = p.type === "xtream" ? "Xtream: " + (p.server || "") : "M3U link";
+    info.appendChild(t); info.appendChild(s);
+    const del = document.createElement("button"); del.className = "gray small"; del.textContent = "Delete";
+    del.onclick = async () => {
+      if (!confirm("Delete playlist \"" + p.name + "\"?")) return;
+      try { render(await rpc("portal_delete_playlist", { p_mac: session.mac, p_key: session.key, p_id: p.id })); }
+      catch (e) { note($("addMsg"), e.message, false); }
+    };
+    row.appendChild(info); row.appendChild(del); list.appendChild(row);
+  });
+  show($("empty"), !(data.playlists && data.playlists.length));
+}
+
+async function login() {
+  const mac = $("mac").value.trim().toUpperCase();
+  const key = $("key").value.trim();
+  note($("loginMsg"), "", false);
+  if (!/^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/.test(mac)) return note($("loginMsg"), "The Mac Address looks wrong. Example: 9B:2F:87:80:12:72", false);
+  if (!/^[0-9]{6}$/.test(key)) return note($("loginMsg"), "The Device Key must be 6 digits.", false);
+  $("loginBtn").disabled = true;
+  try {
+    const data = await rpc("portal_get", { p_mac: mac, p_key: key });
+    session = { mac, key };
+    show($("loginCard"), false); show($("dash"), true);
+    render(data);
+  } catch (e) {
+    note($("loginMsg"), e.message, false);
+  } finally { $("loginBtn").disabled = false; }
+}
+
+async function addPlaylist() {
+  const type = $("type").value;
+  $("addBtn").disabled = true; note($("addMsg"), "", true);
+  try {
+    const data = await rpc("portal_add_playlist", {
+      p_mac: session.mac, p_key: session.key,
+      p_name: $("name").value, p_type: type,
+      p_server: type === "xtream" ? $("server").value : null,
+      p_username: type === "xtream" ? $("user").value : null,
+      p_password: type === "xtream" ? $("pass").value : null,
+      p_url: type === "m3u" ? $("url").value : null
+    });
+    render(data);
+    ["name", "server", "user", "pass", "url"].forEach((id) => $(id).value = "");
+    note($("addMsg"), "Saved! Now open the app and press RELOAD.", true);
+  } catch (e) { note($("addMsg"), e.message, false); }
+  finally { $("addBtn").disabled = false; }
+}
+
+$("loginBtn").onclick = login;
+$("addBtn").onclick = addPlaylist;
+$("logoutBtn").onclick = () => { session = null; show($("dash"), false); show($("loginCard"), true); };
+$("type").onchange = () => {
+  const x = $("type").value === "xtream";
+  show($("xtreamFields"), x); show($("m3uFields"), !x);
+};
+$("mac").addEventListener("input", () => {
+  // helps people type: 9B2F87801272 -> 9B:2F:87:80:12:72
+  const raw = $("mac").value.replace(/[^0-9a-fA-F]/g, "").toUpperCase().slice(0, 12);
+  $("mac").value = raw.match(/.{1,2}/g)?.join(":") || "";
+});
+$("foot").textContent = CONFIG.SUPPORT ? "Need help? " + CONFIG.SUPPORT : "";
+
+// Opened from the QR code: ?mac=...&key=...
+const q = new URLSearchParams(location.search);
+if (q.get("mac")) $("mac").value = q.get("mac");
+if (q.get("key")) $("key").value = q.get("key");
+if (q.get("mac") && q.get("key")) login();
+</script>
+</body>
+</html>
