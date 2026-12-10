@@ -32,9 +32,15 @@
   .pl:first-of-type { border-top:0; }
   .pl small { color:var(--muted); display:block; }
   .hidden { display:none; }
-  .pay a { display:block; text-align:center; text-decoration:none; padding:12px; border-radius:8px; background:var(--gold); color:#000; font-weight:800; margin-top:8px; }
+  .pay button { display:block; width:100%; margin-top:8px; background:var(--gold); color:#000; font-weight:800; }
+  .pay label { display:flex; gap:8px; align-items:flex-start; font-size:12px; color:var(--muted); margin:12px 0 4px; }
+  .pay label input { width:auto; margin-top:2px; }
+  .plans { font-size:13px; color:var(--muted); line-height:1.6; margin-top:14px; border-top:1px solid var(--line); padding-top:12px; }
+  .foot a { color:var(--muted); }
+  .pay a_unused { display:block; text-align:center; text-decoration:none; padding:12px; border-radius:8px; background:var(--gold); color:#000; font-weight:800; margin-top:8px; }
   .foot { color:var(--muted); font-size:12px; text-align:center; margin-top:24px; }
 </style>
+<script src="https://cdn.paddle.com/paddle/v2/paddle.js"></script>
 </head>
 <body>
 <div class="wrap">
@@ -51,6 +57,7 @@
     <input id="key" placeholder="559630" inputmode="numeric" maxlength="6" autocomplete="off">
     <div style="margin-top:14px"><button id="loginBtn">CONTINUE</button></div>
     <div id="loginMsg" class="msg err hidden"></div>
+    <div class="plans"><b>Plans</b><br>Yearly: $5.99 per year, renews automatically until you cancel.<br>Lifetime: $10.99, one time.<br>Orvex is a media player app. It does not include or sell any channels or content.</div>
   </div>
 
   <!-- Step 2: manage playlists -->
@@ -110,8 +117,9 @@ const CONFIG = {
   SUPABASE_KEY: "sb_publishable_ySfvnLSYWS2YUi9ulHOUKQ__BNQnMfg",          // the "anon public" (or "publishable") key
   YEARLY_PRICE: "$5.99 / year",
   LIFETIME_PRICE: "$10.99 one time",
-  PAY_YEARLY_URL: "",     // your payment link for the yearly plan (leave empty to hide the button)
-  PAY_LIFETIME_URL: "",   // your payment link for the lifetime plan (leave empty to hide the button)
+  PADDLE_TOKEN: "live_bb3ccda1dd152ea1a8a35c1a270",             // Paddle client-side token
+  PRICE_YEARLY: "pri_01m9axx1d82kmxak18gsmkp70h",               // Paddle price: yearly $5.99
+  PRICE_LIFETIME: "pri_01m9ay1nzmgqm1nny7b0w9f051",             // Paddle price: lifetime $10.99
   SUPPORT: "+968 9623 7710"
 };
 /* ========================================== */
@@ -155,19 +163,21 @@ function render(data) {
   // payment buttons (hidden when the device is activated for life)
   const pay = $("pay"); pay.textContent = "";
   const lifetime = data.status === "active" && days > 3000;
-  const addLink = (label, base) => {
-    if (!base) return;
-    try {
-      const u = new URL(base);
-      u.searchParams.set("client_reference_id", session.mac.replace(/:/g, ""));
-      const a = document.createElement("a");
-      a.href = u.toString(); a.target = "_blank"; a.rel = "noopener";
-      a.textContent = label; pay.appendChild(a);
-    } catch (e) {}
-  };
-  if (!lifetime) {
-    addLink("Yearly plan  -  " + CONFIG.YEARLY_PRICE, CONFIG.PAY_YEARLY_URL);
-    addLink("Lifetime  -  " + CONFIG.LIFETIME_PRICE, CONFIG.PAY_LIFETIME_URL);
+  if (!lifetime && CONFIG.PADDLE_TOKEN && window.Paddle) {
+    const lab = document.createElement("label");
+    const cb = document.createElement("input"); cb.type = "checkbox"; cb.id = "agree";
+    const sp = document.createElement("span");
+    sp.innerHTML = 'I agree to the <a href="terms.html" target="_blank" style="color:#ffb300">Terms</a>, the <a href="refund.html" target="_blank" style="color:#ffb300">Refund policy</a>, and that the yearly plan renews automatically every year until I cancel.';
+    lab.appendChild(cb); lab.appendChild(sp); pay.appendChild(lab);
+    const mk = (label, priceId) => {
+      const b = document.createElement("button");
+      b.textContent = label; b.disabled = true;
+      b.onclick = () => openCheckout(priceId);
+      pay.appendChild(b); return b;
+    };
+    const b1 = mk("Pay by card  -  Yearly  " + CONFIG.YEARLY_PRICE, CONFIG.PRICE_YEARLY);
+    const b2 = mk("Pay by card  -  Lifetime  " + CONFIG.LIFETIME_PRICE, CONFIG.PRICE_LIFETIME);
+    cb.onchange = () => { b1.disabled = b2.disabled = !cb.checked; };
   }
   show(pay, pay.children.length > 0);
 
@@ -226,6 +236,42 @@ async function addPlaylist() {
   finally { $("addBtn").disabled = false; }
 }
 
+
+/* ---------- Paddle checkout ---------- */
+let paddleReady = false;
+function initPaddle() {
+  if (paddleReady || !window.Paddle || !CONFIG.PADDLE_TOKEN) return;
+  Paddle.Initialize({
+    token: CONFIG.PADDLE_TOKEN,
+    eventCallback: (ev) => {
+      if (ev.name === "checkout.completed") {
+        note($("addMsg"), "Payment received! Activating your device... this can take up to a minute.", true);
+        pollActivation(0);
+      }
+    }
+  });
+  paddleReady = true;
+}
+function openCheckout(priceId) {
+  if (!session) return;
+  initPaddle();
+  Paddle.Checkout.open({
+    items: [{ priceId: priceId, quantity: 1 }],
+    customData: { mac: session.mac },
+    settings: { displayMode: "overlay", theme: "dark" }
+  });
+}
+async function pollActivation(n) {
+  if (!session || n > 15) return;
+  try {
+    const data = await rpc("portal_get", { p_mac: session.mac, p_key: session.key });
+    render(data);
+    if (data.status === "active") { note($("addMsg"), "Your device is activated. Open the app and press RELOAD.", true); return; }
+  } catch (e) {}
+  setTimeout(() => pollActivation(n + 1), 4000);
+}
+initPaddle();
+
 $("loginBtn").onclick = login;
 $("addBtn").onclick = addPlaylist;
 $("logoutBtn").onclick = () => { session = null; show($("dash"), false); show($("loginCard"), true); };
@@ -238,7 +284,7 @@ $("mac").addEventListener("input", () => {
   const raw = $("mac").value.replace(/[^0-9a-fA-F]/g, "").toUpperCase().slice(0, 12);
   $("mac").value = raw.match(/.{1,2}/g)?.join(":") || "";
 });
-$("foot").textContent = CONFIG.SUPPORT ? "Need help? " + CONFIG.SUPPORT : "";
+$("foot").innerHTML = (CONFIG.SUPPORT ? "Need help? " + CONFIG.SUPPORT + "<br>" : "") + '<a href="terms.html">Terms</a> &middot; <a href="privacy.html">Privacy</a> &middot; <a href="refund.html">Refunds</a>';
 
 // Opened from the QR code: ?mac=...&key=...
 const q = new URLSearchParams(location.search);
